@@ -8,7 +8,28 @@
 </head>
 <body>
   <main id="app" aria-label="ByteView Observatory">
-    <output id="status" role="status">Starting WebView2 bridge…</output>
+    <header id="toolbar">
+      <button id="open-file" type="button">Open file</button>
+      <label for="bit-depth">Bits per pixel</label>
+      <select id="bit-depth">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="4">4</option>
+        <option value="8" selected>8</option>
+        <option value="16">16</option>
+        <option value="32">32</option>
+        <option value="64">64</option>
+        <option value="128">128</option>
+        <option value="256">256</option>
+      </select>
+      <span id="file-name">No file opened</span>
+      <span id="file-length"></span>
+      <output id="status" role="status">Starting WebView2 bridge…</output>
+    </header>
+    <section id="viewport" aria-label="Library viewport">
+      <canvas id="library-canvas"></canvas>
+      <output id="hover-position" role="status"></output>
+    </section>
   </main>
   <script src="/app.js"></script>
 </body>

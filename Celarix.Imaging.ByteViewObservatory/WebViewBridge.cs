@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Celarix.Imaging.ByteViewObservatory.Core.Geometry;
 using Microsoft.Web.WebView2.Core;
 
 namespace Celarix.Imaging.ByteViewObservatory;
@@ -67,6 +68,72 @@ internal sealed class WebViewBridge : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         Send("host.error", new { message }, requestId);
+    }
+
+    public void SendNoFile()
+    {
+        Send("host.file.none", new { });
+    }
+
+    public void SendFileLoaded(
+        string sessionId,
+        string fileName,
+        ulong length,
+        int bitsPerPixel)
+    {
+        PageGeometry geometry = PageGeometry.ForBitsPerPixel(bitsPerPixel);
+        Send("host.file.loaded", new
+        {
+            sessionId,
+            fileName,
+            length = length.ToString(CultureInfo.InvariantCulture),
+            bitsPerPixel,
+            pageBytes = geometry.BytesPerPage,
+            pageWidth = geometry.Width,
+            pageHeight = geometry.Height
+        });
+    }
+
+    public void SendTilePending(
+        string sessionId,
+        string requestId,
+        long tileX,
+        long tileY,
+        int zoom,
+        int bitsPerPixel)
+    {
+        Send("host.tile.pending", new
+        {
+            sessionId,
+            tileX,
+            tileY,
+            zoom,
+            bitsPerPixel
+        }, requestId);
+    }
+
+    public void SendTileResult(
+        string sessionId,
+        string requestId,
+        long tileX,
+        long tileY,
+        int zoom,
+        int bitsPerPixel,
+        string status,
+        byte[] pngBytes,
+        string? errorMessage)
+    {
+        Send("host.tile.result", new
+        {
+            sessionId,
+            tileX,
+            tileY,
+            zoom,
+            bitsPerPixel,
+            status,
+            pngBase64 = Convert.ToBase64String(pngBytes),
+            errorMessage
+        }, requestId);
     }
 
     public void Dispose()
