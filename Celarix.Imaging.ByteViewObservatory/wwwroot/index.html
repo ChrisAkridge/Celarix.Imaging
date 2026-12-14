@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ByteView Observatory</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main id="app" aria-label="ByteView Observatory">
+    <header id="toolbar">
+      <button id="open-file" type="button">Open file</button>
+      <label for="bit-depth">Bits per pixel</label>
+      <select id="bit-depth">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="4">4</option>
+        <option value="8" selected>8</option>
+        <option value="16">16</option>
+        <option value="32">32</option>
+        <option value="64">64</option>
+        <option value="128">128</option>
+        <option value="256">256</option>
+      </select>
+      <label for="byte-order">Byte order</label>
+      <select id="byte-order">
+        <option value="big" selected>Big endian</option>
+        <option value="little">Little endian</option>
+      </select>
+      <span id="file-name">No file opened</span>
+      <span id="file-length"></span>
+      <output id="status" role="status">Starting WebView2 bridge…</output>
+    </header>
+    <section id="viewport" aria-label="Library viewport">
+      <canvas id="library-canvas"></canvas>
+      <output id="hover-position" role="status"></output>
+      <output id="rendering-count" role="status" aria-live="polite"></output>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
