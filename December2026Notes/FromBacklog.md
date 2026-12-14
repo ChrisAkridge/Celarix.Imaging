@@ -1,0 +1,32 @@
+- Celarix.Imaging
+	- BinaryDrawing v3
+		- (5) Remaining pixel source types
+		- (3) `Block` and `LayoutCanvas` abstract types
+		- (5) Large job binary reader and writer
+		- (1) `LayoutCanvas.DrawTitleBar`
+		- (2) `RasterBlock`
+		- (2) `StripedBlock`
+		- (1) `LayoutCanvas.MakeSolidColorBlock`
+		- (8) `MultipleToFolderSink`
+		- (5) Small job single-image rendering
+		- (8) Integrating progress, logging, cancellation, exceptions
+		- (13) Large job zoomable canvas rendering
+		- (8) Zoomable canvas blocks to tiles
+		- (8) Wire it all up to the  callers, ImagingPlayground
+	- STNodeEditor-based ImagingPlayground
+		- (2) `WorkflowRunner`
+			- Execute nodes with cancellation support
+		- (8) Add Serilog, `IProgress`,  cancellation support, exception handling
+		- Binary Drawing Simplified (see [[Binary Drawing Image Output]])
+			- (8) `IPixelSource`, 1, 2, 4, 8, 16, and 24 bit sources, and `NamedPixelSource`
+			- (5) `NamedByteSourceProvider`: See note below; provides file bytes one-by-one along with their paths.
+			- (5) `NamedPixelSourceProvider`: Treat streams as handles to reproducible data sources rather than consumable sequences. Nodes may request frames, bytes, or other data from the stream as needed, and multiple consumers can independently access the same source. This allows workflow execution to remain a simple DAG while leaving room for future optimizations such as buffering, caching, teeing, and live streaming. **Providers MUST support resetting and will be reset by each connected output; it is meant for it to be reran multiple times, but anything disk-backed should reread the same files and not remake them every time.**
+			- (5) Layout node types: Single Image Automatic, Single Image Fixed Width, Single Image Fixed Size, Multiple Image (outputting a resettable `Image<Rgba32>` source), Zoomable Canvas (settings always include Pixel Layout and Title Mode)
+			- (8) Celarix.Imaging core pixel layout methods to be called by workflow nodes
+			- (5) Add nodes: Single Image to Folder, Multiple Images to Folder, Zoomable Canvas to Screen, Zoomable Canvas to Folder
+			- (5) Temporary folder for zoomable canvases; delete when a new canvas is wanted, move to target if Zoomable Canvas to Folder
+		- (Split, total guess 21) Zoomable Canvas progress form: SkiaSharp, shows grid of squares of different colors (gray: not needed, blue: to do, bright blue: in progress, green: done, red: failed)
+		- (Split, total guess 21) Job handling and re-entrancy for node workflow (scan as `JsonDocument` first to ensure type names are only workflow nodes, then you can safely deserialize directly)
+		- (Split, total guess 13) JSON node workflow save and load
+	- (5) Spike: Break down all the other functionality (chroma playground, ffmpeg, text maps, etc.) we want
+	- (3) Two-byte sliding window visualizer (https://codereview.stackexchange.com/questions/290948/reverse-engineering-data-files-binary-visualization)
