@@ -99,3 +99,14 @@ label,
   pointer-events: none;
   position: absolute;
 }
+
+#rendering-count {
+  background: rgba(20, 20, 20, 0.82);
+  bottom: 8px;
+  color: #c79bd8;
+  font: 12px Consolas, monospace;
+  padding: 4px 6px;
+  pointer-events: none;
+  position: absolute;
+  right: 8px;
+}

@@ -5,7 +5,9 @@ public readonly record struct LibraryTileRequest(
     long TileY,
     int Zoom,
     int BitsPerPixel,
-    int TileSize = 256)
+    int TileSize = 256,
+    Celarix.Imaging.ByteViewObservatory.Core.Bits.ByteOrder ByteOrder =
+        Celarix.Imaging.ByteViewObservatory.Core.Bits.ByteOrder.BigEndian)
 {
     public const int ReferencePageSize = 256;
     public const int PageMarginPixels = 16;

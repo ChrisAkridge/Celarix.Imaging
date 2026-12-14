@@ -1,12 +1,13 @@
 using Celarix.Imaging.ByteViewObservatory.Core.Bits;
 using Celarix.Imaging.ByteViewObservatory.Core.Geometry;
+using Celarix.Imaging.ByteViewObservatory.Core.Interpretation;
 using Celarix.Imaging.ByteViewObservatory.Core.Sources;
 
 namespace Celarix.Imaging.ByteViewObservatory.Core.Library;
 
 /// <summary>
 /// Renders the first ByteVO Library slice: binary-family pages with a simple
-/// grayscale mapper. Work is serialized and completed tiles are retained in an
+/// built-in color mapper. Work is serialized and completed tiles are retained in an
 /// experimental LRU cache.
 /// </summary>
 public sealed class LibraryTileRenderer
@@ -15,8 +16,10 @@ public sealed class LibraryTileRenderer
     public const int DefaultCacheCapacity = 50;
 
     private const int PagesPerBookcaseSide = 32 * 32;
+    private const int PagesPerVolumeSide = 32;
+    private const ulong PagesPerVolume = PagesPerVolumeSide * PagesPerVolumeSide;
     private const long PagesPerBookcase = (long)PagesPerBookcaseSide * PagesPerBookcaseSide;
-    private const double PagePitch = LibraryTileRequest.PagePitch;
+    private const double PageMargin = (double)LibraryTileRequest.PageMarginPixels / LibraryTileRequest.ReferencePageSize;
     private static readonly RgbaColor BackgroundColor = new(0x17, 0x17, 0x17, 0xFF);
     private static readonly RgbaColor OccupiedPageColor = new(0x4A, 0x4A, 0x4A, 0xFF);
     private static readonly RgbaColor FailedPageColor = new(0x70, 0x22, 0x22, 0xFF);
@@ -169,22 +172,31 @@ public sealed class LibraryTileRenderer
                     pixelsPerPage,
                     x,
                     page.X,
-                    geometry.Width);
+                    geometry.Width,
+                    GetPageDisplaySize(geometry).Width);
                 int pagePixelY = GetPagePixelCoordinate(
                     request.TileY,
                     request.TileSize,
                     pixelsPerPage,
                     y,
                     page.Y,
-                    geometry.Height);
-                byte grayscale = GetGrayscaleValue(
+                    geometry.Height,
+                    GetPageDisplaySize(geometry).Height);
+                long pixelBitOffset = ((long)pagePixelY * geometry.Width + pagePixelX) * geometry.BitsPerPixel;
+                if (pixelBitOffset >= (long)readResult.BytesWritten * 8)
+                {
+                    SetPixel(image, request.TileSize, x, y, BackgroundColor);
+                    continue;
+                }
+                RgbaColor color = GetPixelColor(
                     readResult.Buffer,
                     readResult.BytesWritten,
                     readResult.PageOffset,
                     pagePixelX,
                     pagePixelY,
-                    geometry);
-                SetPixel(image, request.TileSize, x, y, new RgbaColor(grayscale, grayscale, grayscale, 0xFF));
+                    geometry,
+                    request.ByteOrder);
+                SetPixel(image, request.TileSize, x, y, color);
             }
         }
     }
@@ -196,15 +208,18 @@ public sealed class LibraryTileRenderer
         IDictionary<PageCoordinate, PageReadResult> pageData,
         CancellationToken cancellationToken)
     {
+        (double pageWidth, double pageHeight) = GetPageDisplaySize(geometry);
+        double pitchX = pageWidth + PageMargin;
+        double pitchY = pageHeight + PageMargin;
         double worldStartX = request.TileX * request.TileSize / pixelsPerPage;
         double worldStartY = request.TileY * request.TileSize / pixelsPerPage;
         double worldEndX = (request.TileX + 1d) * request.TileSize / pixelsPerPage;
         double worldEndY = (request.TileY + 1d) * request.TileSize / pixelsPerPage;
 
-        long firstPageX = checked((long)Math.Floor(worldStartX / PagePitch));
-        long firstPageY = checked((long)Math.Floor(worldStartY / PagePitch));
-        long lastPageX = checked((long)Math.Floor((worldEndX - 1e-9) / PagePitch));
-        long lastPageY = checked((long)Math.Floor((worldEndY - 1e-9) / PagePitch));
+        long firstPageX = checked((long)Math.Floor(worldStartX / pitchX));
+        long firstPageY = checked((long)Math.Floor(worldStartY / pitchY));
+        long lastPageX = checked((long)Math.Floor((worldEndX - 1e-9) / pitchX));
+        long lastPageY = checked((long)Math.Floor((worldEndY - 1e-9) / pitchY));
 
         for (long pageY = firstPageY; pageY <= lastPageY; pageY++)
         {
@@ -248,16 +263,20 @@ public sealed class LibraryTileRenderer
         }
 
         long bookcaseX = coordinate.X / PagesPerBookcaseSide;
-        long localX = coordinate.X % PagesPerBookcaseSide;
-        long localY = coordinate.Y % PagesPerBookcaseSide;
+        long bookcaseLocalX = coordinate.X % PagesPerBookcaseSide;
+        long volumeX = bookcaseLocalX / PagesPerVolumeSide;
+        long pageX = bookcaseLocalX % PagesPerVolumeSide;
+        long volumeY = coordinate.Y / PagesPerVolumeSide;
+        long pageY = coordinate.Y % PagesPerVolumeSide;
 
         ulong pageIndex;
         try
         {
             pageIndex = checked(
                 (ulong)bookcaseX * (ulong)PagesPerBookcase +
-                (ulong)localY * PagesPerBookcaseSide +
-                (ulong)localX);
+                ((ulong)volumeY * PagesPerVolumeSide + (ulong)volumeX) * PagesPerVolume +
+                (ulong)pageY * PagesPerVolumeSide +
+                (ulong)pageX);
         }
         catch (OverflowException)
         {
@@ -291,14 +310,18 @@ public sealed class LibraryTileRenderer
         int pixelY,
         out PageCoordinate page)
     {
+        PageGeometry geometry = PageGeometry.ForBitsPerPixel(request.BitsPerPixel);
+        (double pageWidth, double pageHeight) = GetPageDisplaySize(geometry);
+        double pitchX = pageWidth + PageMargin;
+        double pitchY = pageHeight + PageMargin;
         double worldX = (request.TileX * request.TileSize + pixelX + 0.5) / pixelsPerPage;
         double worldY = (request.TileY * request.TileSize + pixelY + 0.5) / pixelsPerPage;
-        long pageX = checked((long)Math.Floor(worldX / PagePitch));
-        long pageY = checked((long)Math.Floor(worldY / PagePitch));
-        double pageLocalX = worldX - (pageX * PagePitch);
-        double pageLocalY = worldY - (pageY * PagePitch);
+        long pageX = checked((long)Math.Floor(worldX / pitchX));
+        long pageY = checked((long)Math.Floor(worldY / pitchY));
+        double pageLocalX = worldX - (pageX * pitchX);
+        double pageLocalY = worldY - (pageY * pitchY);
 
-        if (pageLocalX >= 1d || pageLocalY >= 1d)
+        if (pageLocalX >= pageWidth || pageLocalY >= pageHeight)
         {
             page = default;
             return false;
@@ -314,21 +337,30 @@ public sealed class LibraryTileRenderer
         double pixelsPerPage,
         int tilePixel,
         long pageCoordinate,
-        int pageDimension)
+        int pageDimension,
+        double pageDisplayDimension)
     {
         double worldCoordinate = (tileCoordinate * tileSize + tilePixel + 0.5) / pixelsPerPage;
-        double pageLocalCoordinate = worldCoordinate - (pageCoordinate * PagePitch);
-        int pagePixel = (int)Math.Floor(pageLocalCoordinate * pageDimension);
+        double pitch = pageDisplayDimension + PageMargin;
+        double pageLocalCoordinate = worldCoordinate - (pageCoordinate * pitch);
+        int pagePixel = (int)Math.Floor(pageLocalCoordinate / pageDisplayDimension * pageDimension);
         return Math.Clamp(pagePixel, 0, pageDimension - 1);
     }
 
-    private static byte GetGrayscaleValue(
+    private static (double Width, double Height) GetPageDisplaySize(PageGeometry geometry)
+    {
+        int longestSide = Math.Max(geometry.Width, geometry.Height);
+        return ((double)geometry.Width / longestSide, (double)geometry.Height / longestSide);
+    }
+
+    private static RgbaColor GetPixelColor(
         byte[] buffer,
         int validBytes,
         ulong pageOffset,
         int pagePixelX,
         int pagePixelY,
-        PageGeometry geometry)
+        PageGeometry geometry,
+        ByteOrder byteOrder)
     {
         long pixelIndex = ((long)pagePixelY * geometry.Width) + pagePixelX;
         long bitOffset = pixelIndex * geometry.BitsPerPixel;
@@ -336,27 +368,15 @@ public sealed class LibraryTileRenderer
             pageOffset + (ulong)(bitOffset / 8),
             (int)(bitOffset % 8));
 
-        if (geometry.BitsPerPixel <= 64)
-        {
-            ulong value = BitPacking.ReadUInt64(
-                buffer,
-                pageOffset,
-                validBytes,
-                start,
-                geometry.BitsPerPixel);
-
-            if (geometry.BitsPerPixel <= 8)
-            {
-                ulong maximum = (1UL << geometry.BitsPerPixel) - 1;
-                return (byte)((value * 255) / maximum);
-            }
-
-            return (byte)(value >> (geometry.BitsPerPixel - 8));
-        }
-
-        Span<byte> prefix = stackalloc byte[1];
-        BitPacking.CopyBits(buffer, pageOffset, validBytes, start, 8, prefix);
-        return prefix[0];
+        Span<byte> value = stackalloc byte[(geometry.BitsPerPixel + 7) / 8];
+        BitPacking.CopyBits(
+            buffer,
+            pageOffset,
+            validBytes,
+            start,
+            geometry.BitsPerPixel,
+            value);
+        return PixelColorMapper.Map(value, geometry.BitsPerPixel, byteOrder);
     }
 
     private static byte[] EncodePng(byte[] image, int tileSize)
@@ -413,10 +433,11 @@ public sealed class LibraryTileRenderer
         long TileY,
         int Zoom,
         int BitsPerPixel,
-        int TileSize)
+        int TileSize,
+        ByteOrder ByteOrder)
     {
         public LibraryTileKey(LibraryTileRequest request)
-            : this(request.TileX, request.TileY, request.Zoom, request.BitsPerPixel, request.TileSize)
+            : this(request.TileX, request.TileY, request.Zoom, request.BitsPerPixel, request.TileSize, request.ByteOrder)
         {
         }
     }
@@ -424,8 +445,6 @@ public sealed class LibraryTileRenderer
     private readonly record struct PageCoordinate(long X, long Y);
 
     private readonly record struct PageInfo(ulong Index, ulong Offset);
-
-    private readonly record struct RgbaColor(byte Red, byte Green, byte Blue, byte Alpha);
 
     private sealed record PageReadResult(
         bool Succeeded,
